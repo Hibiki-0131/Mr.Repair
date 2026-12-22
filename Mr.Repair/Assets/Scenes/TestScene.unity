@@ -38,7 +38,7 @@ RenderSettings:
   m_ReflectionIntensity: 1
   m_CustomReflection: {fileID: 0}
   m_Sun: {fileID: 0}
-  m_IndirectSpecularColor: {r: 0.44657898, g: 0.4964133, b: 0.5748178, a: 1}
+  m_IndirectSpecularColor: {r: 0, g: 0, b: 0, a: 1}
   m_UseRadianceAmbientProbe: 0
 --- !u!157 &3
 LightmapSettings:
@@ -16042,6 +16042,7 @@ MonoBehaviour:
   controller: {fileID: 420915799}
   movement: {fileID: 420915800}
   gameplayAnimation: {fileID: 420915798}
+  effectController: {fileID: 0}
   goalCameraID: GoalCamera
   goalMoveSpeed: 3
 --- !u!136 &420915793
@@ -34984,57 +34985,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 974386984}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
---- !u!114 &975271057
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1513774469}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 32121eac8447de3478ac622f0c189dc9, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
---- !u!114 &975271058
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1513774469}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 10d9cf7fe074809499a31df3f6dc1289, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  player: {fileID: 0}
---- !u!114 &975271059
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1513774469}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4a549fbb6239806488c6e402e43db959, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  roomBuilder: {fileID: 975271061}
-  stageContext: {fileID: 975271060}
---- !u!114 &975271060
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1513774469}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: afac17d04149cbc498e4ea5203ca0528, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
 --- !u!114 &975271061
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -56430,21 +56380,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 4034249087131732565, guid: 3da1f2f7439f49247bb1b197ff62ee59, type: 3}
       insertIndex: -1
       addedObject: {fileID: 975271061}
-    - targetCorrespondingSourceObject: {fileID: 4034249087131732565, guid: 3da1f2f7439f49247bb1b197ff62ee59, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 975271060}
-    - targetCorrespondingSourceObject: {fileID: 4034249087131732565, guid: 3da1f2f7439f49247bb1b197ff62ee59, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 975271059}
-    - targetCorrespondingSourceObject: {fileID: 4034249087131732565, guid: 3da1f2f7439f49247bb1b197ff62ee59, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 975271058}
-    - targetCorrespondingSourceObject: {fileID: 4034249087131732565, guid: 3da1f2f7439f49247bb1b197ff62ee59, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 975271057}
-    - targetCorrespondingSourceObject: {fileID: 4034249087131732565, guid: 3da1f2f7439f49247bb1b197ff62ee59, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 1513774473}
     - targetCorrespondingSourceObject: {fileID: 4444310254860703092, guid: 3da1f2f7439f49247bb1b197ff62ee59, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1513774489}
@@ -56520,20 +56455,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2c92bd99b5dd9294ca07b59d1c4624b2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
---- !u!114 &1513774473
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1513774469}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4c8fd9d43417cde419d0ef895a146665, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  contentRoot: {fileID: 1513774470}
-  owner: {fileID: 975271061}
 --- !u!65 &1513774474
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -77727,6 +77648,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 38c29e03873866e42a3636008344decc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  soundTrigger: {fileID: 0}
 --- !u!65 &2122589996
 BoxCollider:
   m_ObjectHideFlags: 0

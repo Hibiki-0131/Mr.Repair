@@ -1,10 +1,12 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-#if UNITY_EDITOR
-using UnityEditor;
-#endif
-
+/// <summary>
+/// 1つの部屋。部屋に必要なコンポーネントはこれ1つだけにする。
+/// ・CSVから床とゴールを並べ、Greedy Merge でコライダーをまとめる
+/// ・ゲーム中は、運べるブロックを置き、着地とリセットを受け持つ
+/// </summary>
 public class RoomBuilder : MonoBehaviour
 {
     [Header("Room Settings")]
@@ -23,61 +25,84 @@ public class RoomBuilder : MonoBehaviour
     private int[,,] csvGrid;
     private int[,,] colorGrid;
 
+    private BlockSettlement settlement; // ゲーム中だけ使う。作り直している間は null
+    private bool isResetting;
+
     // ================================
-    // ? Awake依存を排除
+    // ゲーム中の流れ
     // ================================
+
     private void Awake()
     {
-        // 何もしない
-    }
+        EnsureReferences();
 
-    // ================================
-    // ? 参照保証
-    // ================================
-    private void EnsureReferences()
-    {
-        if (metadataHolder == null)
-            ResolveMetadataHolder();
-
-        if (contentRoot == null)
+        if (!HasRoomSettings())
         {
-            var found = transform.Find("ContentRoot");
-            if (found != null)
-                contentRoot = found;
-        }
-    }
-
-    private void ResolveMetadataHolder()
-    {
-        metadataHolder = GetComponentInChildren<RoomMetadataHolder>();
-
-        if (metadataHolder == null)
-            Debug.LogError("[RoomBuilder] RoomMetadataHolder NOT FOUND", this);
-    }
-
-    // ================================
-    // ? 参照検証
-    // ================================
-    private bool ValidateReferences()
-    {
-        if (contentRoot == null)
-        {
-            Debug.LogError("[RoomBuilder] ContentRoot is NULL", this);
-            return false;
+            Debug.LogWarning("[RoomBuilder] 部屋の設定（ContentRoot と RoomMetadata）がないため動きません", this);
+            enabled = false;
+            return;
         }
 
-        if (metadataHolder == null || metadataHolder.metadata == null)
-        {
-            Debug.LogError("[RoomBuilder] Metadata missing", this);
-            return false;
-        }
+        StageRuntimeManager.EnsureExists().RegisterRoom(this);
+    }
 
-        return true;
+    private void Start()
+    {
+        BuildForPlay();
+    }
+
+    // 同じフレームに着地したブロックをまとめて処理し、コライダーの作り直しを1回で済ませる
+    private void LateUpdate()
+    {
+        if (settlement != null && settlement.SettlePending())
+            RebuildColliders();
+    }
+
+    // 運べるブロックが床に触れたときに、BlockSettlementSensor から呼ばれる
+    public void RequestSettle(PushableBlock block)
+    {
+        settlement?.Enqueue(block);
+    }
+
+    // プレイヤーが落ちたときに、StageRuntimeManager から呼ばれる
+    public void ResetRoom()
+    {
+        if (isResetting || !enabled) return;
+
+        StartCoroutine(ResetRoutine());
+    }
+
+    private IEnumerator ResetRoutine()
+    {
+        isResetting = true;
+        settlement = null;
+
+        foreach (var block in contentRoot.GetComponentsInChildren<PushableBlock>())
+            Destroy(block.gameObject);
+
+        // Destroy が反映されるのを待ってから作り直す
+        yield return null;
+        yield return new WaitForEndOfFrame();
+        yield return new WaitForFixedUpdate();
+
+        BuildForPlay();
+        isResetting = false;
+    }
+
+    // 床を並べ直し、地形の状態を作り、運べるブロックを置く
+    private void BuildForPlay()
+    {
+        BuildRoom();
+        if (SolidGrid == null) return;
+
+        settlement = new BlockSettlement(new TerrainState(csvGrid, SolidGrid, voxelSize, yOffset));
+        SpawnCarryBlocks();
     }
 
     // ================================
-    // ? Editor / Runtime 共通API
+    // エディタから使う
     // ================================
+
     public void SetContentRoot(Transform root)
     {
         contentRoot = root;
@@ -88,9 +113,6 @@ public class RoomBuilder : MonoBehaviour
     {
         EnsureReferences();
 
-        if (metadataHolder == null)
-            metadataHolder = GetComponentInChildren<RoomMetadataHolder>();
-
         if (metadataHolder != null)
             metadataHolder.metadata = metadata;
 
@@ -99,8 +121,9 @@ public class RoomBuilder : MonoBehaviour
 #endif
 
     // ================================
-    // BuildRoom
+    // 部屋を組み立てる
     // ================================
+
     public void BuildRoom()
     {
         EnsureReferences();
@@ -109,6 +132,8 @@ public class RoomBuilder : MonoBehaviour
             return;
 
         ClearContent();
+        SolidGrid = null;
+
         if (!LoadAllCsvs())
             return;
 
@@ -122,64 +147,87 @@ public class RoomBuilder : MonoBehaviour
             for (int z = 0; z < d; z++)
                 for (int x = 0; x < w; x++)
                 {
-                    int csv = csvGrid[x, y, z];
-                    int colorIdx = colorGrid[x, y, z];
+                    int code = csvGrid[x, y, z];
+                    if (code != 1 && code != 2) continue; // 床(1)とゴール(2)だけが地形
 
-                    if (csv == 1 || csv == 2)
-                    {
-                        var prefab = BlockFactory.GetPrefab(csv == 1 ? '1' : '2');
-                        if (prefab == null) continue;
+                    var prefab = BlockFactory.GetPrefab(code == 1 ? '1' : '2');
+                    if (prefab == null) continue;
 
-                        var go = Instantiate(prefab, contentRoot);
-                        go.transform.localPosition = GridToLocal(x, y, z);
+                    var go = Instantiate(prefab, contentRoot);
+                    go.transform.localPosition = GridToLocal(x, y, z);
+                    ApplyColorByIndex(go, colorGrid[x, y, z]);
 
-                        ApplyColorByIndex(go, colorIdx);
-
-                        SolidGrid[x, y, z] = true;
-                    }
-                    else
-                    {
-                        SolidGrid[x, y, z] = false;
-                    }
+                    SolidGrid[x, y, z] = true;
                 }
 
         RebuildColliders();
     }
 
-    public TerrainState BuildTerrain()
+    // CSVで 3 のセルに、運べるブロックを置く
+    private void SpawnCarryBlocks()
     {
-        BuildRoom();
-        return new TerrainState(csvGrid, SolidGrid, voxelSize, yOffset);
-    }
+        var positions = new List<Vector3>(GetCarryBlockPositions());
+        if (positions.Count == 0) return;
 
-    // ================================
-    // CarryBlock生成
-    // ================================
-    public void SpawnInitialCarryBlocks(GameObject prefab, SettlementCoordinator sc)
-    {
-        if (prefab == null || contentRoot == null)
-            return;
-
-        foreach (var localPos in GetCarryBlockPositions())
+        GameObject prefab = BlockFactory.GetPrefab('3');
+        if (prefab == null)
         {
-            Vector3 worldPos = contentRoot.TransformPoint(localPos);
-
-            var b = Instantiate(prefab, worldPos, Quaternion.identity, contentRoot);
-            b.GetComponent<BlockSettlementSensor>()?.SetCoordinator(sc);
+            Debug.LogError("[RoomBuilder] 運べるブロックのPrefabがありません。シーンに BlockFactoryInitializer があるか確かめてください", this);
+            return;
         }
+
+        foreach (Vector3 localPos in positions)
+            Instantiate(prefab, contentRoot.TransformPoint(localPos), Quaternion.identity, contentRoot);
     }
 
-    public IEnumerable<Vector3> GetCarryBlockPositions()
+    private IEnumerable<Vector3> GetCarryBlockPositions()
     {
-        if (csvGrid == null)
-            yield break;
-
         for (int y = 0; y < csvGrid.GetLength(1); y++)
             for (int z = 0; z < csvGrid.GetLength(2); z++)
                 for (int x = 0; x < csvGrid.GetLength(0); x++)
                     if (csvGrid[x, y, z] == 3)
                         yield return GridToLocal(x, y, z);
     }
+
+    // ================================
+    // 参照
+    // ================================
+
+    // Inspector で未設定のときは、子オブジェクトから探す
+    private void EnsureReferences()
+    {
+        if (metadataHolder == null)
+            metadataHolder = GetComponentInChildren<RoomMetadataHolder>();
+
+        if (contentRoot == null)
+            contentRoot = transform.Find("ContentRoot");
+    }
+
+    private bool HasRoomSettings()
+    {
+        return contentRoot != null && metadataHolder != null && metadataHolder.metadata != null;
+    }
+
+    private bool ValidateReferences()
+    {
+        if (contentRoot == null)
+        {
+            Debug.LogError("[RoomBuilder] ContentRoot がありません", this);
+            return false;
+        }
+
+        if (metadataHolder == null || metadataHolder.metadata == null)
+        {
+            Debug.LogError("[RoomBuilder] RoomMetadata が設定されていません", this);
+            return false;
+        }
+
+        return true;
+    }
+
+    // ================================
+    // CSV
+    // ================================
 
     // CSVを読み込む。間違いがあれば場所を表示して false を返す
     private bool LoadAllCsvs()
@@ -237,25 +285,27 @@ public class RoomBuilder : MonoBehaviour
     }
 
     // ================================
+    // 見た目とコライダー
+    // ================================
+
+    // 色CSVの番号に合わせて色を付ける。0 は標準の色
     private void ApplyColorByIndex(GameObject target, int colorIdx)
     {
         var meta = metadataHolder.metadata;
 
         Color targetColor = meta.defaultFloorColor;
-
         if (colorIdx > 0 && colorIdx <= meta.floorPalette.Length)
             targetColor = meta.floorPalette[colorIdx - 1];
 
         var renderer = target.GetComponentInChildren<Renderer>();
+        if (renderer == null) return;
 
-        if (renderer != null)
-        {
-            MaterialPropertyBlock prop = new MaterialPropertyBlock();
-            prop.SetColor("_Color", targetColor);
-            renderer.SetPropertyBlock(prop);
-        }
+        var prop = new MaterialPropertyBlock();
+        prop.SetColor("_Color", targetColor);
+        renderer.SetPropertyBlock(prop);
     }
 
+    // セル番号を、contentRoot から見たセルの中心の位置にする
     private Vector3 GridToLocal(int x, int y, int z)
     {
         return new Vector3(
@@ -269,25 +319,20 @@ public class RoomBuilder : MonoBehaviour
     {
         if (SolidGrid == null) return;
 
-        VoxelColliderUtility.BuildColliders(
-            contentRoot,
-            SolidGrid,
-            voxelSize,
-            yOffset,
-            this
-        );
+        VoxelColliderUtility.BuildColliders(contentRoot, SolidGrid, voxelSize, yOffset);
     }
 
+    // エディタで再生していないときは Destroy が使えないため、すぐに消す
     private void ClearContent()
     {
         if (contentRoot == null) return;
 
         for (int i = contentRoot.childCount - 1; i >= 0; i--)
         {
-            if (!Application.isPlaying)
-                DestroyImmediate(contentRoot.GetChild(i).gameObject);
-            else
+            if (Application.isPlaying)
                 Destroy(contentRoot.GetChild(i).gameObject);
+            else
+                DestroyImmediate(contentRoot.GetChild(i).gameObject);
         }
     }
 }

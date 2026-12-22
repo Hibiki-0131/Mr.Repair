@@ -1,6 +1,9 @@
 using UnityEditor;
 using UnityEngine;
 
+/// <summary>
+/// 部屋のPrefabとRoomMetadataを選んで、シーンに部屋を置くウィンドウ。
+/// </summary>
 public class StageEditorWindow : EditorWindow
 {
     private RoomMetadata selectedMetadata;
@@ -18,45 +21,28 @@ public class StageEditorWindow : EditorWindow
         GUILayout.Label("Room Placement", EditorStyles.boldLabel);
 
         roomPrefab = (GameObject)EditorGUILayout.ObjectField(
-            "RoomRoot Prefab",
-            roomPrefab,
-            typeof(GameObject),
-            false
-        );
+            "RoomRoot Prefab", roomPrefab, typeof(GameObject), false);
 
         selectedMetadata = (RoomMetadata)EditorGUILayout.ObjectField(
-            "Room Metadata",
-            selectedMetadata,
-            typeof(RoomMetadata),
-            false
-        );
+            "Room Metadata", selectedMetadata, typeof(RoomMetadata), false);
 
-        spawnPosition = EditorGUILayout.Vector3Field(
-            "Spawn Position",
-            spawnPosition
-        );
+        spawnPosition = EditorGUILayout.Vector3Field("Spawn Position", spawnPosition);
 
         GUILayout.Space(10);
 
         using (new EditorGUI.DisabledScope(roomPrefab == null || selectedMetadata == null))
         {
             if (GUILayout.Button("Create Room in Scene"))
-            {
                 CreateRoomInScene();
-            }
         }
     }
 
     private void CreateRoomInScene()
     {
-        // ----------------------------
-        // Prefab Instantiate
-        // ----------------------------
-        EnsureRuntimeManagerExists();
         var room = (GameObject)PrefabUtility.InstantiatePrefab(roomPrefab);
         if (room == null)
         {
-            Debug.LogError("Prefab の Instantiate に失敗しました");
+            Debug.LogError("[Stage Editor] Prefab をシーンに置けませんでした");
             return;
         }
 
@@ -67,110 +53,43 @@ public class StageEditorWindow : EditorWindow
         room.transform.rotation = Quaternion.identity;
         room.transform.localScale = Vector3.one;
 
-        // ----------------------------
-        // 必須コンポーネント（RoomRoot 直下）
-        // ----------------------------
-        var builder =
-            room.GetComponent<RoomBuilder>() ??
-            room.AddComponent<RoomBuilder>();
+        // 部屋に必要なコンポーネントは RoomBuilder だけ
+        var builder = room.GetComponent<RoomBuilder>() ?? room.AddComponent<RoomBuilder>();
 
-        // ----------------------------
-        // ★ StageRoom（Room識別）
-        // ----------------------------
-        var stageRoom =
-            room.GetComponent<StageRoom>() ??
-            room.AddComponent<StageRoom>();
+        EnsureMetadataHolder(room).metadata = selectedMetadata;
+        EnsureContentRoot(room, builder);
 
-        var context =
-            room.GetComponent<StageContext>() ??
-            room.AddComponent<StageContext>();
-
-        var initializer =
-            room.GetComponent<StageInitializer>() ??
-            room.AddComponent<StageInitializer>();
-
-        var resetController =
-            room.GetComponent<ResettableStageController>() ??
-            room.AddComponent<ResettableStageController>();
-
-        var settlementCoordinator =
-            room.GetComponent<SettlementCoordinator>() ??
-            room.AddComponent<SettlementCoordinator>();
-
-        var colliderScheduler =
-            room.GetComponent<ColliderRebuildScheduler>() ??
-            room.AddComponent<ColliderRebuildScheduler>();
-
-        // ----------------------------
-        // ★ RoomMetadataHolder（RoomRoot 直下限定）
-        // ----------------------------
-        var holder = room.GetComponent<RoomMetadataHolder>();
-
-        if (holder == null)
-        {
-            var holderGO = new GameObject("RoomMetadataHolder");
-
-            // ★ 絶対に RoomRoot 直下
-            holderGO.transform.SetParent(room.transform, false);
-
-            holder = holderGO.AddComponent<RoomMetadataHolder>();
-        }
-
-        holder.metadata = selectedMetadata;
-
-        // ----------------------------
-        // ContentRoot（★必ず 1 つだけ）
-        // ----------------------------
-        if (builder.ContentRoot == null)
-        {
-            Transform existing = room.transform.Find("ContentRoot");
-
-            if (existing != null)
-            {
-                builder.SetContentRoot(existing);
-            }
-            else
-            {
-                var contentRootGO = new GameObject("ContentRoot");
-                contentRootGO.transform.SetParent(room.transform, false);
-
-                builder.SetContentRoot(contentRootGO.transform);
-            }
-        }
-
-        // ----------------------------
-        // 相互参照の自動配線
-        // ----------------------------
-        initializer.SetDependencies(builder, context);
-
-        context.SetSettlementCoordinator(settlementCoordinator);
-        context.SetColliderRebuildScheduler(colliderScheduler);
-
-        colliderScheduler.SetOwner(builder);
-
-        // ----------------------------
-        // Editor 用ビルド
-        // ----------------------------
         builder.BuildForEditor(selectedMetadata);
 
-        // ----------------------------
-        // Selection
-        // ----------------------------
         Selection.activeGameObject = room;
         EditorGUIUtility.PingObject(room);
     }
 
-    private void EnsureRuntimeManagerExists()
+    // CSVの設定を持つ子オブジェクト。無ければ作る
+    private static RoomMetadataHolder EnsureMetadataHolder(GameObject room)
     {
-        var managers = FindObjectsOfType<StageRuntimeManager>();
+        var holder = room.GetComponentInChildren<RoomMetadataHolder>();
+        if (holder != null) return holder;
 
-        if (managers.Length > 0)
-            return;
-
-        var go = new GameObject("StageRuntimeManager");
-        go.AddComponent<StageRuntimeManager>();
-
-        Undo.RegisterCreatedObjectUndo(go, "Create StageRuntimeManager");
+        var holderGO = new GameObject("RoomMetadataHolder");
+        holderGO.transform.SetParent(room.transform, false);
+        return holderGO.AddComponent<RoomMetadataHolder>();
     }
 
+    // 床やブロックを並べる親オブジェクト。部屋に1つだけ作る
+    private static void EnsureContentRoot(GameObject room, RoomBuilder builder)
+    {
+        if (builder.ContentRoot != null) return;
+
+        Transform existing = room.transform.Find("ContentRoot");
+        if (existing != null)
+        {
+            builder.SetContentRoot(existing);
+            return;
+        }
+
+        var contentRootGO = new GameObject("ContentRoot");
+        contentRootGO.transform.SetParent(room.transform, false);
+        builder.SetContentRoot(contentRootGO.transform);
+    }
 }
