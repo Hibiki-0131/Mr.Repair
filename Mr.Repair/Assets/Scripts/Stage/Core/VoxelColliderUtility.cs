@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -11,8 +10,7 @@ public static class VoxelColliderUtility
         Transform contentRoot,
         bool[,,] solid,
         float voxelSize,
-        int yOffset,
-        RoomBuilder owner)
+        int yOffset)
     {
         if (contentRoot == null || solid == null)
             return;
@@ -23,13 +21,6 @@ public static class VoxelColliderUtility
         {
             AddCollider(contentRoot, box, voxelSize, yOffset);
         }
-
-        // この Collider 群がどの部屋のものかを示す印を、contentRoot に 1 つだけ付ける
-        var ownerTag = contentRoot.GetComponent<RoomColliderOwner>();
-        if (ownerTag == null)
-            ownerTag = contentRoot.gameObject.AddComponent<RoomColliderOwner>();
-
-        ownerTag.Owner = owner;
     }
 
     // contentRoot と、その子に付いた地形の Collider を消す。運べるブロックの Collider は残す

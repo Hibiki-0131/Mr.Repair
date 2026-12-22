@@ -1,62 +1,42 @@
 using System.Collections;
 using UnityEngine;
 
+/// <summary>
+/// 運べるブロックが地形に触れたことを、部屋（RoomBuilder）に知らせる。
+/// 部屋の ContentRoot の子として置かれる前提で、親から部屋を探す。
+/// </summary>
 [RequireComponent(typeof(PushableBlock))]
 public class BlockSettlementSensor : MonoBehaviour
 {
-    [SerializeField] private SettlementCoordinator coordinator;
-
     private PushableBlock block;
+    private RoomBuilder room;
 
     private void Awake()
     {
         block = GetComponent<PushableBlock>();
-
-        if (coordinator == null)
-        {
-            Debug.LogWarning(
-                "[BlockSettlementSensor] Coordinator is not injected yet",
-                this
-            );
-        }
     }
 
-    /// <summary>
-    /// StageInitializer から注入
-    /// </summary>
-    public void SetCoordinator(SettlementCoordinator coordinator)
+    private void Start()
     {
-        this.coordinator = coordinator;
+        room = GetComponentInParent<RoomBuilder>();
 
-        Debug.Log(
-            $"[BlockSettlementSensor] Coordinator injected: {coordinator.name}",
-            this
-        );
+        if (room == null)
+            Debug.LogWarning("[BlockSettlementSensor] 部屋の外に置かれているため、着地しません", this);
     }
 
-    // =========================
-    // ★ ここが最重要修正
-    // Ground のみ反応
-    // =========================
+    // 地形のコライダー（Ground タグ）に触れたときだけ知らせる
     private void OnCollisionEnter(Collision collision)
     {
-        if (coordinator == null) return;
-
-        // Groundタグ以外は完全無視
-        if (!collision.collider.CompareTag("Ground"))
-            return;
-
-        Debug.Log(
-            $"[Sensor] Ground collision → settlement request ({block.name})",
-            this
-        );
+        if (room == null) return;
+        if (!collision.collider.CompareTag("Ground")) return;
 
         StartCoroutine(WaitAndReport());
     }
 
+    // 物理の計算が終わり、速度が落ち着いてから知らせる
     private IEnumerator WaitAndReport()
     {
         yield return new WaitForFixedUpdate();
-        coordinator.Enqueue(block);
+        room.RequestSettle(block);
     }
 }
