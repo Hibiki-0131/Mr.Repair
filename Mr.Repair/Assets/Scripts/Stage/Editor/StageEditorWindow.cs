@@ -56,24 +56,12 @@ public class StageEditorWindow : EditorWindow
         // 部屋に必要なコンポーネントは RoomBuilder だけ
         var builder = room.GetComponent<RoomBuilder>() ?? room.AddComponent<RoomBuilder>();
 
-        EnsureMetadataHolder(room).metadata = selectedMetadata;
         EnsureContentRoot(room, builder);
 
         builder.BuildForEditor(selectedMetadata);
 
         Selection.activeGameObject = room;
         EditorGUIUtility.PingObject(room);
-    }
-
-    // CSVの設定を持つ子オブジェクト。無ければ作る
-    private static RoomMetadataHolder EnsureMetadataHolder(GameObject room)
-    {
-        var holder = room.GetComponentInChildren<RoomMetadataHolder>();
-        if (holder != null) return holder;
-
-        var holderGO = new GameObject("RoomMetadataHolder");
-        holderGO.transform.SetParent(room.transform, false);
-        return holderGO.AddComponent<RoomMetadataHolder>();
     }
 
     // 床やブロックを並べる親オブジェクト。部屋に1つだけ作る

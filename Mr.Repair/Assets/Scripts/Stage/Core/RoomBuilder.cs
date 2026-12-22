@@ -14,10 +14,15 @@ public class RoomBuilder : MonoBehaviour
     [SerializeField] private int yOffset = 0;
 
     [Header("References")]
+    [SerializeField] private RoomMetadata metadata; // この部屋のCSVと色の設定
     [SerializeField] private Transform contentRoot;
-    [SerializeField] private RoomMetadataHolder metadataHolder;
+
+    // 以前の部屋で、CSVの設定を子オブジェクトに持たせていたときの参照。移し終えたら消す
+    [SerializeField, HideInInspector] private RoomMetadataHolder metadataHolder;
 
     public bool[,,] SolidGrid { get; private set; }
+    public RoomMetadata Metadata => metadata;
+    public RoomMetadataHolder LegacyHolder => metadataHolder;
     public Transform ContentRoot => contentRoot;
     public float VoxelSize => voxelSize;
     public int YOffset => yOffset;
@@ -109,13 +114,10 @@ public class RoomBuilder : MonoBehaviour
     }
 
 #if UNITY_EDITOR
-    public void BuildForEditor(RoomMetadata metadata)
+    public void BuildForEditor(RoomMetadata roomMetadata)
     {
+        metadata = roomMetadata;
         EnsureReferences();
-
-        if (metadataHolder != null)
-            metadataHolder.metadata = metadata;
-
         BuildRoom();
     }
 #endif
@@ -196,8 +198,9 @@ public class RoomBuilder : MonoBehaviour
     // Inspector で未設定のときは、子オブジェクトから探す
     private void EnsureReferences()
     {
-        if (metadataHolder == null)
-            metadataHolder = GetComponentInChildren<RoomMetadataHolder>();
+        // 以前の部屋は、子オブジェクトの RoomMetadataHolder から設定を読む
+        if (metadata == null && metadataHolder != null)
+            metadata = metadataHolder.metadata;
 
         if (contentRoot == null)
             contentRoot = transform.Find("ContentRoot");
@@ -205,7 +208,7 @@ public class RoomBuilder : MonoBehaviour
 
     private bool HasRoomSettings()
     {
-        return contentRoot != null && metadataHolder != null && metadataHolder.metadata != null;
+        return contentRoot != null && metadata != null;
     }
 
     private bool ValidateReferences()
@@ -216,7 +219,7 @@ public class RoomBuilder : MonoBehaviour
             return false;
         }
 
-        if (metadataHolder == null || metadataHolder.metadata == null)
+        if (metadata == null)
         {
             Debug.LogError("[RoomBuilder] RoomMetadata が設定されていません", this);
             return false;
@@ -232,7 +235,7 @@ public class RoomBuilder : MonoBehaviour
     // CSVを読み込む。間違いがあれば場所を表示して false を返す
     private bool LoadAllCsvs()
     {
-        var meta = metadataHolder.metadata;
+        var meta = metadata;
 
         if (!TryParseCsv(meta.roomCsv, StageCsvValidator.MaxRoomCode, out csvGrid))
             return false;
@@ -291,7 +294,7 @@ public class RoomBuilder : MonoBehaviour
     // 色CSVの番号に合わせて色を付ける。0 は標準の色
     private void ApplyColorByIndex(GameObject target, int colorIdx)
     {
-        var meta = metadataHolder.metadata;
+        var meta = metadata;
 
         Color targetColor = meta.defaultFloorColor;
         if (colorIdx > 0 && colorIdx <= meta.floorPalette.Length)
