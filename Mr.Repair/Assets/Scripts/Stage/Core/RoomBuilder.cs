@@ -187,53 +187,16 @@ public class RoomBuilder : MonoBehaviour
     {
         var meta = metadataHolder.metadata;
 
-        csvGrid = ParseCsv(meta.roomCsv);
+        csvGrid = StageCsv.Parse(meta.roomCsv.text);
 
         if (meta.colorCsv != null)
-            colorGrid = ParseCsv(meta.colorCsv);
+            colorGrid = StageCsv.Parse(meta.colorCsv.text);
         else
             colorGrid = new int[
                 csvGrid.GetLength(0),
                 csvGrid.GetLength(1),
                 csvGrid.GetLength(2)
             ];
-    }
-
-    private int[,,] ParseCsv(TextAsset csvAsset)
-    {
-        string[] lines = csvAsset.text.Replace("\r", "").Split('\n');
-
-        var layers = new List<List<string>>();
-        var current = new List<string>();
-
-        foreach (var line in lines)
-        {
-            if (string.IsNullOrWhiteSpace(line)) continue;
-
-            if (line.StartsWith("---"))
-            {
-                layers.Add(current);
-                current = new List<string>();
-                continue;
-            }
-
-            current.Add(line);
-        }
-
-        layers.Add(current);
-
-        int h = layers.Count;
-        int d = layers[0].Count;
-        int w = layers[0][0].Length;
-
-        int[,,] grid = new int[w, h, d];
-
-        for (int y = 0; y < h; y++)
-            for (int z = 0; z < d; z++)
-                for (int x = 0; x < w; x++)
-                    grid[x, y, d - 1 - z] = layers[y][z][x] - '0';
-
-        return grid;
     }
 
     // ================================
