@@ -109,7 +109,8 @@ public class RoomBuilder : MonoBehaviour
             return;
 
         ClearContent();
-        LoadAllCsvs();
+        if (!LoadAllCsvs())
+            return;
 
         int w = csvGrid.GetLength(0);
         int h = csvGrid.GetLength(1);
@@ -180,23 +181,59 @@ public class RoomBuilder : MonoBehaviour
                         yield return GridToLocal(x, y, z);
     }
 
-    // ================================
-    // CSV
-    // ================================
-    private void LoadAllCsvs()
+    // CSVを読み込む。間違いがあれば場所を表示して false を返す
+    private bool LoadAllCsvs()
     {
         var meta = metadataHolder.metadata;
 
-        csvGrid = StageCsv.Parse(meta.roomCsv.text);
+        if (!TryParseCsv(meta.roomCsv, StageCsvValidator.MaxRoomCode, out csvGrid))
+            return false;
 
-        if (meta.colorCsv != null)
-            colorGrid = StageCsv.Parse(meta.colorCsv.text);
-        else
+        if (meta.colorCsv == null)
+        {
             colorGrid = new int[
                 csvGrid.GetLength(0),
                 csvGrid.GetLength(1),
                 csvGrid.GetLength(2)
             ];
+            return true;
+        }
+
+        if (!TryParseCsv(meta.colorCsv, StageCsvValidator.MaxColorCode, out colorGrid))
+            return false;
+
+        if (!StageCsvValidator.IsColorLargeEnough(csvGrid, colorGrid))
+        {
+            Debug.LogError(
+                $"[RoomBuilder] {meta.colorCsv.name} が {meta.roomCsv.name} より小さいです" +
+                $"（地形 {StageCsvValidator.SizeText(csvGrid)}、色 {StageCsvValidator.SizeText(colorGrid)}）",
+                meta);
+            return false;
+        }
+
+        return true;
+    }
+
+    // 1つのCSVを調べてから読み込む
+    private bool TryParseCsv(TextAsset csv, int maxCode, out int[,,] grid)
+    {
+        grid = null;
+
+        if (csv == null)
+        {
+            Debug.LogError("[RoomBuilder] 地形CSVが設定されていません", this);
+            return false;
+        }
+
+        List<string> errors = StageCsvValidator.Validate(csv.text, maxCode);
+        if (errors.Count > 0)
+        {
+            Debug.LogError($"[RoomBuilder] {csv.name} に間違いがあります\n" + string.Join("\n", errors), csv);
+            return false;
+        }
+
+        grid = StageCsv.Parse(csv.text);
+        return true;
     }
 
     // ================================
