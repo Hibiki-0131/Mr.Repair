@@ -7,6 +7,7 @@ using UnityEngine;
 /// ・読み込める
 /// ・何も変えずにCSVに戻すと、元のファイルと1文字も変わらない（保存しても差分が出ない）
 /// ・マスを書き換えると、CSVのその1文字だけが変わる
+/// ・元に戻すと「変更なし」に戻り、Undo 用の配列から地形を戻せる
 /// </summary>
 public static class RoomEditDataCheckMenu
 {
@@ -93,14 +94,31 @@ public static class RoomEditDataCheckMenu
 
         int[,,] parsed = StageCsv.Parse(afterText);
         int changed = CountDifferentChars(beforeText, afterText);
+        bool dirtyAfterEdit = data.IsDirty;
+        int[] snapshot = data.ExportBlocks();
 
         data.SetBlock(x, y, z, before); // 元に戻す（ファイルには書かない）
 
-        if (!data.IsDirty || parsed[x, y, z] != after || changed != 1)
+        if (!dirtyAfterEdit || parsed[x, y, z] != after || changed != 1)
         {
             message = $"マス ({x}, {y}, {z}) を書き換えたときの結果がおかしいです（変わった文字数 {changed}）";
             return false;
         }
+
+        if (data.IsDirty)
+        {
+            message = "書き換えたマスを元に戻しても、変更ありのままになっています";
+            return false;
+        }
+
+        // Undo 用の配列から戻せるか
+        if (!data.ImportBlocks(snapshot) || data.GetBlock(x, y, z) != after || !data.IsDirty)
+        {
+            message = "Undo 用の配列から地形を戻せません";
+            return false;
+        }
+
+        data.SetBlock(x, y, z, before);
 
         if (data.SetBlock(x, y, z, 9) || data.SetBlock(-1, 0, 0, 1))
         {
