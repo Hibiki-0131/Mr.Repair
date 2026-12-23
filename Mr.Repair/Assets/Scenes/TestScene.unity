@@ -34999,8 +34999,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   voxelSize: 1
   yOffset: 0
+  metadata: {fileID: 11400000, guid: 0e612e5dcfa7b1746a58eba70e961225, type: 2}
+  palette: {fileID: 11400000, guid: 92448039f481c8f428cb4316d012cc2b, type: 2}
   contentRoot: {fileID: 1513774470}
-  metadataHolder: {fileID: 1513774472}
 --- !u!1 &984040737
 GameObject:
   m_ObjectHideFlags: 0
@@ -53649,6 +53650,18 @@ PrefabInstance:
       propertyPath: Owner
       value: 
       objectReference: {fileID: 975271061}
+    - target: {fileID: 70644157412834190, guid: 3da1f2f7439f49247bb1b197ff62ee59, type: 3}
+      propertyPath: palette
+      value: 
+      objectReference: {fileID: 11400000, guid: 92448039f481c8f428cb4316d012cc2b, type: 2}
+    - target: {fileID: 70644157412834190, guid: 3da1f2f7439f49247bb1b197ff62ee59, type: 3}
+      propertyPath: metadata
+      value: 
+      objectReference: {fileID: 11400000, guid: 0e612e5dcfa7b1746a58eba70e961225, type: 2}
+    - target: {fileID: 70644157412834190, guid: 3da1f2f7439f49247bb1b197ff62ee59, type: 3}
+      propertyPath: metadataHolder
+      value: 
+      objectReference: {fileID: 0}
     - target: {fileID: 2446629858865718893, guid: 3da1f2f7439f49247bb1b197ff62ee59, type: 3}
       propertyPath: metadata
       value: 
@@ -56444,17 +56457,6 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 4444310254860703092, guid: 3da1f2f7439f49247bb1b197ff62ee59, type: 3}
   m_PrefabInstance: {fileID: 1513774468}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1513774472 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 2446629858865718893, guid: 3da1f2f7439f49247bb1b197ff62ee59, type: 3}
-  m_PrefabInstance: {fileID: 1513774468}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2c92bd99b5dd9294ca07b59d1c4624b2, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
 --- !u!65 &1513774474
 BoxCollider:
   m_ObjectHideFlags: 0

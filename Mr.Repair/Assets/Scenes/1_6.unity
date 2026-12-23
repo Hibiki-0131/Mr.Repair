@@ -19040,6 +19040,18 @@ PrefabInstance:
       propertyPath: Owner
       value: 
       objectReference: {fileID: 1599607912}
+    - target: {fileID: 70644157412834190, guid: 3da1f2f7439f49247bb1b197ff62ee59, type: 3}
+      propertyPath: palette
+      value: 
+      objectReference: {fileID: 11400000, guid: 92448039f481c8f428cb4316d012cc2b, type: 2}
+    - target: {fileID: 70644157412834190, guid: 3da1f2f7439f49247bb1b197ff62ee59, type: 3}
+      propertyPath: metadata
+      value: 
+      objectReference: {fileID: 11400000, guid: 9be5b64fac121914b8f9c1f47ce795a0, type: 2}
+    - target: {fileID: 70644157412834190, guid: 3da1f2f7439f49247bb1b197ff62ee59, type: 3}
+      propertyPath: metadataHolder
+      value: 
+      objectReference: {fileID: 0}
     - target: {fileID: 2446629858865718893, guid: 3da1f2f7439f49247bb1b197ff62ee59, type: 3}
       propertyPath: metadata
       value: 
@@ -32697,7 +32709,6 @@ GameObject:
   m_Component:
   - component: {fileID: 884881612}
   - component: {fileID: 884881614}
-  - component: {fileID: 884881613}
   m_Layer: 0
   m_Name: BlockFactoryInitializer
   m_TagString: Untagged
@@ -32720,21 +32731,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1206137184}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &884881613
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 884881611}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: cba9f79724643e142abedb6bfe2d4392, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  floorPrefab: {fileID: 3908338935509838689, guid: dc41bbb5f1770704aa175612bfeb5f11, type: 3}
-  goalPrefab: {fileID: 1770000542969381143, guid: ba7005aad1726664694e4048b1d2631a, type: 3}
-  carryBlockPrefab: {fileID: 657907303210040374, guid: e6051c4aaa5e6564fafeb833ed4c5214, type: 3}
 --- !u!54 &884881614
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -57706,8 +57702,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   voxelSize: 1
   yOffset: 0
+  metadata: {fileID: 11400000, guid: 9be5b64fac121914b8f9c1f47ce795a0, type: 2}
+  palette: {fileID: 11400000, guid: 92448039f481c8f428cb4316d012cc2b, type: 2}
   contentRoot: {fileID: 1081406678}
-  metadataHolder: {fileID: 2061355598}
 --- !u!1 &1603531275
 GameObject:
   m_ObjectHideFlags: 0
@@ -75588,17 +75585,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2057132844}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
---- !u!114 &2061355598 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 2446629858865718893, guid: 3da1f2f7439f49247bb1b197ff62ee59, type: 3}
-  m_PrefabInstance: {fileID: 565958452}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2c92bd99b5dd9294ca07b59d1c4624b2, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
 --- !u!1 &2063187348
 GameObject:
   m_ObjectHideFlags: 0

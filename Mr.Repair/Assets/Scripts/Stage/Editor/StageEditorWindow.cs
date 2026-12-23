@@ -2,11 +2,12 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// 部屋のPrefabとRoomMetadataを選んで、シーンに部屋を置くウィンドウ。
+/// 部屋のPrefab・RoomMetadata・BlockPaletteを選んで、シーンに部屋を置くウィンドウ。
 /// </summary>
 public class StageEditorWindow : EditorWindow
 {
     private RoomMetadata selectedMetadata;
+    private BlockPalette palette;
     private GameObject roomPrefab;
     private Vector3 spawnPosition = Vector3.zero;
 
@@ -14,6 +15,21 @@ public class StageEditorWindow : EditorWindow
     public static void Open()
     {
         GetWindow<StageEditorWindow>("Stage Editor");
+    }
+
+    // パレットはプロジェクトに1つだけの想定なので、開いたときに自動で入れる
+    private void OnEnable()
+    {
+        if (palette == null)
+            palette = FindPalette();
+    }
+
+    private static BlockPalette FindPalette()
+    {
+        string[] guids = AssetDatabase.FindAssets("t:BlockPalette");
+        if (guids.Length == 0) return null;
+
+        return AssetDatabase.LoadAssetAtPath<BlockPalette>(AssetDatabase.GUIDToAssetPath(guids[0]));
     }
 
     private void OnGUI()
@@ -26,11 +42,14 @@ public class StageEditorWindow : EditorWindow
         selectedMetadata = (RoomMetadata)EditorGUILayout.ObjectField(
             "Room Metadata", selectedMetadata, typeof(RoomMetadata), false);
 
+        palette = (BlockPalette)EditorGUILayout.ObjectField(
+            "Block Palette", palette, typeof(BlockPalette), false);
+
         spawnPosition = EditorGUILayout.Vector3Field("Spawn Position", spawnPosition);
 
         GUILayout.Space(10);
 
-        using (new EditorGUI.DisabledScope(roomPrefab == null || selectedMetadata == null))
+        using (new EditorGUI.DisabledScope(roomPrefab == null || selectedMetadata == null || palette == null))
         {
             if (GUILayout.Button("Create Room in Scene"))
                 CreateRoomInScene();
@@ -53,12 +72,15 @@ public class StageEditorWindow : EditorWindow
         room.transform.rotation = Quaternion.identity;
         room.transform.localScale = Vector3.one;
 
-        // 部屋に必要なコンポーネントは RoomBuilder だけ
-        var builder = room.GetComponent<RoomBuilder>() ?? room.AddComponent<RoomBuilder>();
+        // 部屋に必要なコンポーネントは RoomBuilder だけ。
+        // RoomCube.prefab では子オブジェクトに付いているので、子まで探す
+        var builder = room.GetComponentInChildren<RoomBuilder>();
+        if (builder == null)
+            builder = room.AddComponent<RoomBuilder>();
 
         EnsureContentRoot(room, builder);
 
-        builder.BuildForEditor(selectedMetadata);
+        builder.BuildForEditor(selectedMetadata, palette);
 
         Selection.activeGameObject = room;
         EditorGUIUtility.PingObject(room);

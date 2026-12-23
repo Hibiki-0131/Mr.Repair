@@ -15,14 +15,11 @@ public class RoomBuilder : MonoBehaviour
 
     [Header("References")]
     [SerializeField] private RoomMetadata metadata; // この部屋のCSVと色の設定
+    [SerializeField] private BlockPalette palette;  // CSVの番号ごとのブロックのPrefab
     [SerializeField] private Transform contentRoot;
-
-    // 以前の部屋で、CSVの設定を子オブジェクトに持たせていたときの参照。移し終えたら消す
-    [SerializeField, HideInInspector] private RoomMetadataHolder metadataHolder;
 
     public bool[,,] SolidGrid { get; private set; }
     public RoomMetadata Metadata => metadata;
-    public RoomMetadataHolder LegacyHolder => metadataHolder;
     public Transform ContentRoot => contentRoot;
     public float VoxelSize => voxelSize;
     public int YOffset => yOffset;
@@ -43,7 +40,7 @@ public class RoomBuilder : MonoBehaviour
 
         if (!HasRoomSettings())
         {
-            Debug.LogWarning("[RoomBuilder] 部屋の設定（ContentRoot と RoomMetadata）がないため動きません", this);
+            Debug.LogWarning("[RoomBuilder] 部屋の設定（ContentRoot・RoomMetadata・BlockPalette）がないため動きません", this);
             enabled = false;
             return;
         }
@@ -114,9 +111,10 @@ public class RoomBuilder : MonoBehaviour
     }
 
 #if UNITY_EDITOR
-    public void BuildForEditor(RoomMetadata roomMetadata)
+    public void BuildForEditor(RoomMetadata roomMetadata, BlockPalette blockPalette)
     {
         metadata = roomMetadata;
+        palette = blockPalette;
         EnsureReferences();
         BuildRoom();
     }
@@ -152,7 +150,7 @@ public class RoomBuilder : MonoBehaviour
                     int code = csvGrid[x, y, z];
                     if (code != 1 && code != 2) continue; // 床(1)とゴール(2)だけが地形
 
-                    var prefab = BlockFactory.GetPrefab(code == 1 ? '1' : '2');
+                    var prefab = palette.GetPrefab(code);
                     if (prefab == null) continue;
 
                     var go = Instantiate(prefab, contentRoot);
@@ -171,10 +169,10 @@ public class RoomBuilder : MonoBehaviour
         var positions = new List<Vector3>(GetCarryBlockPositions());
         if (positions.Count == 0) return;
 
-        GameObject prefab = BlockFactory.GetPrefab('3');
+        GameObject prefab = palette.GetPrefab(BlockPalette.CarryBlock);
         if (prefab == null)
         {
-            Debug.LogError("[RoomBuilder] 運べるブロックのPrefabがありません。シーンに BlockFactoryInitializer があるか確かめてください", this);
+            Debug.LogError($"[RoomBuilder] {palette.name} に運べるブロックのPrefabがありません", this);
             return;
         }
 
@@ -198,17 +196,13 @@ public class RoomBuilder : MonoBehaviour
     // Inspector で未設定のときは、子オブジェクトから探す
     private void EnsureReferences()
     {
-        // 以前の部屋は、子オブジェクトの RoomMetadataHolder から設定を読む
-        if (metadata == null && metadataHolder != null)
-            metadata = metadataHolder.metadata;
-
         if (contentRoot == null)
             contentRoot = transform.Find("ContentRoot");
     }
 
     private bool HasRoomSettings()
     {
-        return contentRoot != null && metadata != null;
+        return contentRoot != null && metadata != null && palette != null;
     }
 
     private bool ValidateReferences()
@@ -222,6 +216,12 @@ public class RoomBuilder : MonoBehaviour
         if (metadata == null)
         {
             Debug.LogError("[RoomBuilder] RoomMetadata が設定されていません", this);
+            return false;
+        }
+
+        if (palette == null)
+        {
+            Debug.LogError("[RoomBuilder] BlockPalette が設定されていません", this);
             return false;
         }
 
