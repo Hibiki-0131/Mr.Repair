@@ -2,6 +2,7 @@
 using System.IO;
 using System.Text;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 /// <summary>
@@ -11,18 +12,12 @@ using UnityEngine;
 /// ・数字キー 0〜3：塗るブロックを選ぶ
 /// ・PageUp / PageDown：上の層／下の層へ
 /// ・Ctrl+Z / Ctrl+Y：元に戻す／やり直す（Unity の Undo を使う）
+/// 右側の3Dプレビューでは、編集中の層を赤い枠で示す（ドラッグで回転、ホイールで拡大）。
+/// 保存すると、開いているシーンでこの部屋を使っている RoomBuilder を作り直す。
 /// </summary>
 public class RoomPaintWindow : EditorWindow
 {
-    // 塗れるブロックの名前と、マス目での色。番号は CSV と同じ
-    private static readonly string[] BlockNames = { "空間", "床", "ゴール", "運べるブロック" };
-    private static readonly Color[] BlockColors =
-    {
-        new Color(0.18f, 0.18f, 0.18f),
-        new Color(0.75f, 0.75f, 0.75f),
-        new Color(0.35f, 0.80f, 0.40f),
-        new Color(0.95f, 0.60f, 0.20f),
-    };
+    private const float MinPreviewSize = 240f;
 
     private static readonly Color GridLineColor = new Color(0f, 0f, 0f, 0.6f);
     private static readonly Color BelowLayerColor = new Color(0.45f, 0.45f, 0.70f); // 1つ下の層にある床
@@ -32,7 +27,14 @@ public class RoomPaintWindow : EditorWindow
     [SerializeField] private int[] blocksSnapshot; // 今の地形。Undo はこの値を記録して戻す
 
     private RoomEditData data;
-    private int strokeUndoGroup = -1; // 1回のドラッグを、1回の Undo にまとめる
+    private int strokeUndoGroup = -1;
+
+    // 3Dプレビュー
+    private readonly RoomPreviewCamera previewCamera = new RoomPreviewCamera();
+    private readonly RoomPreviewFaces previewFaces = new RoomPreviewFaces();
+    private bool previewDirty = true;   // 面を作り直す必要があるか
+    private int previewBuiltLayer = -1;
+    private bool translucentBelow;      // 下の層を半透明にする // 1回のドラッグを、1回の Undo にまとめる
     private List<string> messages = new List<string>(); // 読み込めなかった理由や警告
     private MessageType messageType = MessageType.None;
 
@@ -53,6 +55,7 @@ public class RoomPaintWindow : EditorWindow
     {
         saveChangesMessage = "Room Paint に保存していない変更があります。保存しますか？";
         Undo.undoRedoPerformed += OnUndoRedo;
+        EditorApplication.update += OnEditorUpdate;
 
         // ゲームの再生などでウィンドウが作り直されたら、保存していない内容ごと戻す
         if (metadata != null && data == null)
@@ -62,6 +65,7 @@ public class RoomPaintWindow : EditorWindow
     private void OnDisable()
     {
         Undo.undoRedoPerformed -= OnUndoRedo;
+        EditorApplication.update -= OnEditorUpdate;
     }
 
     // ウィンドウを閉じるときの「保存しますか？」で「保存」を選んだら呼ばれる
@@ -93,7 +97,12 @@ public class RoomPaintWindow : EditorWindow
         DrawViewOptions();
 
         EditorGUILayout.Space();
-        DrawGrid();
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            DrawGrid();
+            GUILayout.Space(8);
+            DrawPreview();
+        }
 
         EditorGUILayout.Space();
         DrawSaveButtons();
@@ -135,12 +144,12 @@ public class RoomPaintWindow : EditorWindow
         {
             EditorGUILayout.PrefixLabel("塗るブロック");
 
-            for (int code = 0; code < BlockNames.Length; code++)
+            for (int code = 0; code < RoomPaintColors.BlockNames.Length; code++)
             {
                 Color old = GUI.backgroundColor;
-                GUI.backgroundColor = BlockColors[code];
+                GUI.backgroundColor = RoomPaintColors.BlockColors[code];
 
-                bool on = GUILayout.Toggle(selectedBlock == code, $"{code}：{BlockNames[code]}", "Button");
+                bool on = GUILayout.Toggle(selectedBlock == code, $"{code}：{RoomPaintColors.BlockNames[code]}", "Button");
                 if (on) selectedBlock = code;
 
                 GUI.backgroundColor = old;
@@ -184,7 +193,10 @@ public class RoomPaintWindow : EditorWindow
         float width = data.SizeX * cellSize;
         float height = data.SizeZ * cellSize;
 
-        scroll = EditorGUILayout.BeginScrollView(scroll);
+        // 3Dプレビューの場所を残すため、マス目は横幅の6割までにする
+        float maxWidth = Mathf.Max(MinPreviewSize, position.width * 0.6f);
+        scroll = EditorGUILayout.BeginScrollView(scroll, GUILayout.Width(Mathf.Min(width + 20f, maxWidth)),
+            GUILayout.Height(Mathf.Max(height + 20f, MinPreviewSize)));
         Rect area = GUILayoutUtility.GetRect(width, height, GUILayout.ExpandWidth(false), GUILayout.ExpandHeight(false));
 
         HandlePaint(area);
@@ -205,7 +217,7 @@ public class RoomPaintWindow : EditorWindow
     {
         int code = data.GetBlock(x, layer, z);
 
-        Color color = BlockColors[code];
+        Color color = RoomPaintColors.BlockColors[code];
         if (code == 0 && showBelowLayer && layer > 0 && data.GetBlock(x, layer - 1, z) != 0)
             color = BelowLayerColor;
 
@@ -279,6 +291,7 @@ public class RoomPaintWindow : EditorWindow
         if (messageType == MessageType.Info) // 「保存しました」は、塗り始めたら消す
             ShowMessages(new List<string>(), MessageType.None);
 
+        previewDirty = true;
         Repaint();
     }
 
@@ -287,6 +300,7 @@ public class RoomPaintWindow : EditorWindow
         if (data == null || !data.ImportBlocks(blocksSnapshot)) return;
 
         hasUnsavedChanges = data.IsDirty;
+        previewDirty = true;
         Repaint();
     }
 
@@ -426,6 +440,7 @@ public class RoomPaintWindow : EditorWindow
         }
 
         data = loaded;
+        previewDirty = true;
         layer = Mathf.Clamp(layer, 0, data.SizeY - 1);
 
         // このウィンドウはまだ色を保存しないので、色CSVの大きさの警告は出さない
@@ -452,7 +467,113 @@ public class RoomPaintWindow : EditorWindow
         hasUnsavedChanges = false;
         ShowMessages(new List<string> { $"{assetPath} に保存しました" }, MessageType.Info);
         Debug.Log($"[Room Paint] {assetPath} に保存しました", metadata.roomCsv);
+
+        RebuildRoomsInScene();
         return true;
+    }
+
+    // 開いているシーンで、この部屋を使っている RoomBuilder を作り直す。
+    // 閉じているシーンは、次にゲームを再生したときに作り直される
+    private void RebuildRoomsInScene()
+    {
+        if (Application.isPlaying) return; // 遊んでいる最中の部屋は作り直さない
+
+        int count = 0;
+        foreach (RoomBuilder builder in Resources.FindObjectsOfTypeAll<RoomBuilder>())
+        {
+            if (builder.Metadata != metadata) continue;
+            if (EditorUtility.IsPersistent(builder)) continue;          // Prefab のアセットそのものは触らない
+            if (!builder.gameObject.scene.IsValid()) continue;
+
+            builder.BuildRoom();
+            EditorSceneManager.MarkSceneDirty(builder.gameObject.scene);
+            count++;
+        }
+
+        if (count > 0)
+            Debug.Log($"[Room Paint] シーンの部屋を {count} 個作り直しました。シーンを保存してください", metadata);
+    }
+
+    // ================================
+    // 3Dプレビュー
+    // ================================
+
+    private void DrawPreview()
+    {
+        using (new EditorGUILayout.VerticalScope())
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                double now = EditorApplication.timeSinceStartup;
+                if (GUILayout.Button("斜め上")) previewCamera.AnimateTo(RoomPreviewCamera.DefaultYaw, RoomPreviewCamera.DefaultPitch, now);
+                if (GUILayout.Button("真上")) previewCamera.AnimateTo(0f, RoomPreviewCamera.TopPitch, now);
+                if (GUILayout.Button("横から")) previewCamera.AnimateTo(0f, RoomPreviewCamera.SidePitch, now);
+                if (GUILayout.Button("90°回す")) previewCamera.RotateQuarter(now);
+            }
+
+            bool translucent = EditorGUILayout.ToggleLeft("下の層を半透明にする", translucentBelow);
+            if (translucent != translucentBelow)
+            {
+                translucentBelow = translucent;
+                previewDirty = true;
+            }
+
+            Rect rect = GUILayoutUtility.GetRect(MinPreviewSize, 4000f, MinPreviewSize, 4000f,
+                GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
+
+            HandlePreviewMouse(rect);
+
+            if (previewDirty || previewBuiltLayer != layer)
+            {
+                previewFaces.Build(data, layer, translucentBelow);
+                previewBuiltLayer = layer;
+                previewDirty = false;
+            }
+
+            RoomPreviewDrawer.Draw(rect, data, previewFaces, previewCamera, layer);
+            EditorGUILayout.LabelField("ドラッグ：回す　ホイール：拡大・縮小", EditorStyles.miniLabel);
+        }
+    }
+
+    private void HandlePreviewMouse(Rect rect)
+    {
+        // ドラッグ中はマウスがウィンドウの外に出ても回し続けられるように、マウスをつかんでおく
+        int id = GUIUtility.GetControlID(FocusType.Passive);
+        Event e = Event.current;
+
+        EventType type = e.GetTypeForControl(id);
+
+        if (type == EventType.MouseDown && e.button == 0 && rect.Contains(e.mousePosition))
+        {
+            GUIUtility.hotControl = id;
+            e.Use();
+        }
+        else if (type == EventType.MouseDrag && GUIUtility.hotControl == id)
+        {
+            previewCamera.Drag(e.delta);
+            e.Use();
+            Repaint();
+        }
+        else if (type == EventType.MouseUp && GUIUtility.hotControl == id)
+        {
+            GUIUtility.hotControl = 0;
+            e.Use();
+        }
+        else if (type == EventType.ScrollWheel && rect.Contains(e.mousePosition))
+        {
+            previewCamera.Scroll(e.delta.y);
+            e.Use();
+            Repaint();
+        }
+    }
+
+    // 視点のアニメーション中だけ、毎フレーム描き直す
+    private void OnEditorUpdate()
+    {
+        if (!previewCamera.IsAnimating) return;
+
+        previewCamera.Tick(EditorApplication.timeSinceStartup);
+        Repaint();
     }
 
     private void ShowMessages(List<string> list, MessageType type)
