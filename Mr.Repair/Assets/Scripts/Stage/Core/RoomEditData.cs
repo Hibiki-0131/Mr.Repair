@@ -18,15 +18,24 @@ public class RoomEditData
     public int SizeY => blocks.GetLength(1);
     public int SizeZ => blocks.GetLength(2);
 
-    /// <summary>読み込みか最後の保存から、書き換えたマスがあるか</summary>
-    public bool IsDirty { get; private set; }
+    // 読み込んだとき・最後に保存したときの中身。null ならまだファイルがない
+    private int[,,] savedBlocks;
+    private int[,,] savedColors;
 
-    private RoomEditData(int[,,] blocks, int[,,] colors, TextStyle roomStyle, TextStyle colorStyle)
+    /// <summary>
+    /// 読み込みか最後の保存のときと、中身が違うか。
+    /// 塗ってから元に戻した（Undoした）ときは、変更なしに戻る。
+    /// </summary>
+    public bool IsDirty => !SameGrid(blocks, savedBlocks) || !SameGrid(colors, savedColors);
+
+    private RoomEditData(int[,,] blocks, int[,,] colors, TextStyle roomStyle, TextStyle colorStyle, bool saved)
     {
         this.blocks = blocks;
         this.colors = colors;
         this.roomStyle = roomStyle;
         this.colorStyle = colorStyle;
+
+        if (saved) MarkSaved();
     }
 
     // ================================
@@ -73,7 +82,7 @@ public class RoomEditData
         }
 
         TextStyle roomStyle = TextStyle.Of(roomText);
-        data = new RoomEditData(blocks, colors, roomStyle, hasColor ? TextStyle.Of(colorText) : roomStyle);
+        data = new RoomEditData(blocks, colors, roomStyle, hasColor ? TextStyle.Of(colorText) : roomStyle, saved: true);
         return true;
     }
 
@@ -81,10 +90,8 @@ public class RoomEditData
     public static RoomEditData CreateEmpty(int sizeX, int sizeY, int sizeZ)
     {
         var style = new TextStyle("\n", true);
-        return new RoomEditData(new int[sizeX, sizeY, sizeZ], new int[sizeX, sizeY, sizeZ], style, style)
-        {
-            IsDirty = true, // まだファイルがないので、保存が必要
-        };
+        // まだファイルがないので、保存が必要（IsDirty が true になる）
+        return new RoomEditData(new int[sizeX, sizeY, sizeZ], new int[sizeX, sizeY, sizeZ], style, style, saved: false);
     }
 
     // ================================
@@ -117,8 +124,43 @@ public class RoomEditData
         if (grid[x, y, z] == code) return false;
 
         grid[x, y, z] = code;
-        IsDirty = true;
         return true;
+    }
+
+    // ================================
+    // Undo 用に、地形を1列の配列にする
+    // ================================
+
+    /// <summary>地形を1列の配列にしたコピー。Unity が保存できる形なので、Undo に使う</summary>
+    public int[] ExportBlocks()
+    {
+        var flat = new int[SizeX * SizeY * SizeZ];
+        for (int y = 0; y < SizeY; y++)
+            for (int z = 0; z < SizeZ; z++)
+                for (int x = 0; x < SizeX; x++)
+                    flat[FlatIndex(x, y, z)] = blocks[x, y, z];
+        return flat;
+    }
+
+    /// <summary>ExportBlocks() で作った配列から地形を戻す。大きさが合わなければ何もせず false</summary>
+    public bool ImportBlocks(int[] flat)
+    {
+        if (flat == null || flat.Length != SizeX * SizeY * SizeZ) return false;
+
+        for (int y = 0; y < SizeY; y++)
+            for (int z = 0; z < SizeZ; z++)
+                for (int x = 0; x < SizeX; x++)
+                {
+                    int code = flat[FlatIndex(x, y, z)];
+                    if (code < 0 || code > StageCsvValidator.MaxRoomCode) return false;
+                    blocks[x, y, z] = code;
+                }
+        return true;
+    }
+
+    private int FlatIndex(int x, int y, int z)
+    {
+        return (y * SizeZ + z) * SizeX + x;
     }
 
     /// <summary>ゲームで使う形のコピー。RoomBuilder にそのまま渡せる</summary>
@@ -135,10 +177,27 @@ public class RoomEditData
     /// <summary>ファイルに保存できたら呼ぶ</summary>
     public void MarkSaved()
     {
-        IsDirty = false;
+        savedBlocks = (int[,,])blocks.Clone();
+        savedColors = (int[,,])colors.Clone();
     }
 
     // ================================
+
+    private static bool SameGrid(int[,,] a, int[,,] b)
+    {
+        if (b == null) return false;
+
+        for (int axis = 0; axis < 3; axis++)
+            if (a.GetLength(axis) != b.GetLength(axis)) return false;
+
+        int w = a.GetLength(0), h = a.GetLength(1), d = a.GetLength(2);
+        for (int y = 0; y < h; y++)
+            for (int z = 0; z < d; z++)
+                for (int x = 0; x < w; x++)
+                    if (a[x, y, z] != b[x, y, z]) return false;
+
+        return true;
+    }
 
     private static void CopyOverlap(int[,,] from, int[,,] to)
     {

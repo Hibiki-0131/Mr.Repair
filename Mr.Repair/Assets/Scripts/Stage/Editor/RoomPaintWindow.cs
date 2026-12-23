@@ -10,6 +10,7 @@ using UnityEngine;
 /// ・右クリック／ドラッグ：消す（空間にする）
 /// ・数字キー 0〜3：塗るブロックを選ぶ
 /// ・PageUp / PageDown：上の層／下の層へ
+/// ・Ctrl+Z / Ctrl+Y：元に戻す／やり直す（Unity の Undo を使う）
 /// </summary>
 public class RoomPaintWindow : EditorWindow
 {
@@ -26,8 +27,12 @@ public class RoomPaintWindow : EditorWindow
     private static readonly Color GridLineColor = new Color(0f, 0f, 0f, 0.6f);
     private static readonly Color BelowLayerColor = new Color(0.45f, 0.45f, 0.70f); // 1つ下の層にある床
 
-    private RoomMetadata metadata;
+    // Unity が保存する値。ゲームの再生やスクリプトの再読み込みの後も、塗った内容を残す
+    [SerializeField] private RoomMetadata metadata;
+    [SerializeField] private int[] blocksSnapshot; // 今の地形。Undo はこの値を記録して戻す
+
     private RoomEditData data;
+    private int strokeUndoGroup = -1; // 1回のドラッグを、1回の Undo にまとめる
     private List<string> messages = new List<string>(); // 読み込めなかった理由や警告
     private MessageType messageType = MessageType.None;
 
@@ -42,6 +47,28 @@ public class RoomPaintWindow : EditorWindow
     {
         var window = GetWindow<RoomPaintWindow>("Room Paint");
         window.LoadFromSelection();
+    }
+
+    private void OnEnable()
+    {
+        saveChangesMessage = "Room Paint に保存していない変更があります。保存しますか？";
+        Undo.undoRedoPerformed += OnUndoRedo;
+
+        // ゲームの再生などでウィンドウが作り直されたら、保存していない内容ごと戻す
+        if (metadata != null && data == null)
+            Restore();
+    }
+
+    private void OnDisable()
+    {
+        Undo.undoRedoPerformed -= OnUndoRedo;
+    }
+
+    // ウィンドウを閉じるときの「保存しますか？」で「保存」を選んだら呼ばれる
+    public override void SaveChanges()
+    {
+        if (Save())
+            base.SaveChanges();
     }
 
     // ================================
@@ -77,7 +104,7 @@ public class RoomPaintWindow : EditorWindow
         using (new EditorGUILayout.HorizontalScope())
         {
             var picked = (RoomMetadata)EditorGUILayout.ObjectField("部屋", metadata, typeof(RoomMetadata), false);
-            if (picked != metadata)
+            if (picked != metadata && ConfirmDiscard())
                 Load(picked);
 
             if (GUILayout.Button("選んでいる部屋", GUILayout.Width(110)))
@@ -140,11 +167,11 @@ public class RoomPaintWindow : EditorWindow
                     Save();
             }
 
-            if (GUILayout.Button("読み込み直す（変更を捨てる）", GUILayout.Height(28)))
+            if (GUILayout.Button("読み込み直す（変更を捨てる）", GUILayout.Height(28)) && ConfirmDiscard())
                 Load(metadata);
         }
 
-        EditorGUILayout.LabelField("左クリック：塗る　右クリック：消す　0〜3：ブロックを選ぶ　PageUp/PageDown：層を移動", EditorStyles.miniLabel);
+        EditorGUILayout.LabelField("左クリック：塗る　右クリック：消す　0〜3：ブロックを選ぶ　PageUp/PageDown：層を移動　Ctrl+Z：元に戻す", EditorStyles.miniLabel);
     }
 
     // ================================
@@ -197,18 +224,88 @@ public class RoomPaintWindow : EditorWindow
     private void HandlePaint(Rect area)
     {
         Event e = Event.current;
+
+        // ボタンを離したら、そのドラッグで塗った分を1回の Undo にまとめる
+        if (e.type == EventType.MouseUp)
+        {
+            EndStroke();
+            return;
+        }
+
         if (e.type != EventType.MouseDown && e.type != EventType.MouseDrag) return;
         if (e.button != 0 && e.button != 1) return;
         if (!area.Contains(e.mousePosition)) return;
 
+        if (e.type == EventType.MouseDown)
+            BeginStroke();
+
         int x = Mathf.FloorToInt((e.mousePosition.x - area.x) / cellSize);
         int row = Mathf.FloorToInt((e.mousePosition.y - area.y) / cellSize);
         int code = e.button == 0 ? selectedBlock : 0;
+        int z = RowToZ(row);
 
-        if (data.SetBlock(x, layer, RowToZ(row), code))
-            Repaint();
+        if (data.InBounds(x, layer, z) && data.GetBlock(x, layer, z) != code)
+        {
+            // 書き換える前の状態を記録してから塗る
+            Undo.RecordObject(this, "Room Paint");
+            data.SetBlock(x, layer, z, code);
+            AfterEdit();
+        }
 
         e.Use();
+    }
+
+    private void BeginStroke()
+    {
+        Undo.IncrementCurrentGroup();
+        Undo.SetCurrentGroupName("Room Paint");
+        strokeUndoGroup = Undo.GetCurrentGroup();
+    }
+
+    private void EndStroke()
+    {
+        if (strokeUndoGroup < 0) return;
+
+        Undo.CollapseUndoOperations(strokeUndoGroup);
+        strokeUndoGroup = -1;
+    }
+
+    // マスを書き換えた後、Undo 用の値と「保存していない変更」の表示を合わせる
+    private void AfterEdit()
+    {
+        blocksSnapshot = data.ExportBlocks();
+        hasUnsavedChanges = data.IsDirty;
+
+        if (messageType == MessageType.Info) // 「保存しました」は、塗り始めたら消す
+            ShowMessages(new List<string>(), MessageType.None);
+
+        Repaint();
+    }
+
+    private void OnUndoRedo()
+    {
+        if (data == null || !data.ImportBlocks(blocksSnapshot)) return;
+
+        hasUnsavedChanges = data.IsDirty;
+        Repaint();
+    }
+
+    // 保存していない変更があれば、捨ててよいか聞く。続けてよければ true
+    private bool ConfirmDiscard()
+    {
+        if (data == null || !data.IsDirty) return true;
+
+        int choice = EditorUtility.DisplayDialogComplex(
+            "保存していない変更があります",
+            $"{metadata.name} の変更を保存しますか？",
+            "保存", "キャンセル", "保存しない");
+
+        switch (choice)
+        {
+            case 0: return Save();  // 保存
+            case 2: return true;    // 保存しない
+            default: return false;  // キャンセル
+        }
     }
 
     private Rect CellRect(Rect area, int x, int row)
@@ -272,14 +369,41 @@ public class RoomPaintWindow : EditorWindow
                 picked = builder.Metadata;
         }
 
-        if (picked != null)
+        // 開いている部屋と同じなら、塗った内容をそのまま残す
+        if (picked != null && picked != metadata && ConfirmDiscard())
             Load(picked);
     }
 
     private void Load(RoomMetadata target)
     {
+        // 前の部屋の Undo が、新しい部屋に効かないように消す
+        Undo.ClearUndo(this);
+
         metadata = target;
+        blocksSnapshot = null;
+        ReadMetadata();
+
+        if (data != null)
+            blocksSnapshot = data.ExportBlocks();
+    }
+
+    // ウィンドウが作り直されたときに、ファイルを読んでから保存していない内容を戻す
+    private void Restore()
+    {
+        int[] unsaved = blocksSnapshot;
+        ReadMetadata();
+
+        if (data != null && !data.ImportBlocks(unsaved))
+            blocksSnapshot = data.ExportBlocks(); // ファイルの大きさが変わっていたら、ファイルの方を使う
+
+        if (data != null)
+            hasUnsavedChanges = data.IsDirty;
+    }
+
+    private void ReadMetadata()
+    {
         data = null;
+        hasUnsavedChanges = false;
         messages = new List<string>();
         messageType = MessageType.None;
 
@@ -308,7 +432,7 @@ public class RoomPaintWindow : EditorWindow
         Repaint();
     }
 
-    private void Save()
+    private bool Save()
     {
         string assetPath = AssetDatabase.GetAssetPath(metadata.roomCsv);
         string fullPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", assetPath));
@@ -320,13 +444,15 @@ public class RoomPaintWindow : EditorWindow
         catch (IOException ex)
         {
             ShowMessages(new List<string> { $"保存できませんでした：{ex.Message}" }, MessageType.Error);
-            return;
+            return false;
         }
 
         AssetDatabase.ImportAsset(assetPath);
         data.MarkSaved();
+        hasUnsavedChanges = false;
         ShowMessages(new List<string> { $"{assetPath} に保存しました" }, MessageType.Info);
         Debug.Log($"[Room Paint] {assetPath} に保存しました", metadata.roomCsv);
+        return true;
     }
 
     private void ShowMessages(List<string> list, MessageType type)
